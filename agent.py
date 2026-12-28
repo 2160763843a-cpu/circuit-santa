@@ -2,7 +2,8 @@
 """Circuit Santa: an ugly-sweater PCB review agent living on a Fly.io Sprite.
 Uses a Sprites connector (managed OpenRouter) via the gateway; no API key on the Sprite.
 Now with 300% more tackiness: snowfall, marquee, jingle bells, naughty-list certificates."""
-import json, os, urllib.request, urllib.error
+import json, os, re, time, urllib.request, urllib.error
+SCORES=os.path.expanduser('~/circuit-santa/scores.json')
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 GATEWAY = os.environ.get("OPENROUTER_GATEWAY",
@@ -41,6 +42,8 @@ Good advice also guaranteed. Certificate included, dignity optional.</p>
 <button class=preset onclick="fill(1)">📡 Crystal Chaos</button>
 <button class=preset onclick="fill(2)">⚡ USB-C Oopsie</button>
 <button class=preset onclick="fill(3)">🛸 Mystery Board</button></div>
+<input id=bname placeholder="Board name for the leaderboard (optional)" style="width:95%;font-family:'Comic Sans MS';font-size:16px;background:#fff0f6;border:3px dotted green;padding:6px"><br><br>
+<label style="background:#ffe600;color:#c00;border:4px dashed #0c5a1e;border-radius:12px;padding:8px 14px;cursor:pointer;display:inline-block">📂 Upload BOM / netlist (.csv .txt .net)<input type=file id=file accept=".csv,.txt,.net,.bom" style="display:none"></label><br><br>
 <textarea id=inp placeholder="e.g. STM32 board, LDO getting hot, no ground plane under the crystal, USB-C with 5.1k CC resistors..."></textarea><br>
 <button onclick=go()>🎁 Review My Board, Santa!</button>
 <button onclick=jingle()>🔔 Jingle Bells</button>
@@ -48,8 +51,9 @@ Good advice also guaranteed. Certificate included, dignity optional.</p>
 <div id=out></div>
 <div id=certwrap style="display:none;margin-top:14px">
 <canvas id=cert width=680 height=420 style="max-width:100%;border:6px ridge gold"></canvas><br>
-<button onclick=dl()>⬇️ Download Naughty/Nice Certificate</button></div>
+<button onclick=dl()>⬇️ Download Certificate</button><button onclick=share()>🐦 Share on X</button></div>
 </div>
+<div class=card><h2 style="color:#c00;margin:4px">🏆 Naughtiest Boards This Season 🏆</h2><div id=board style="text-align:left;font-size:18px">Loading the naughty list...</div></div>
 <div class=lights>🟡🔵🟢🔴🟡🔵🟢🔴🟡🔵🟢🔴</div>
 <p>Built for Fly.io Hack-mas 🎄 Running on a Sprite, brain via Sprites connector (no keys on the Sprite!)<br>
 <span class=counter>VISITOR № 0001337</span> <span class=counter>BEST VIEWED AT 800×600</span></p>
@@ -75,14 +79,14 @@ async function go(){const o=document.getElementById('out');o.style.display='bloc
 o.textContent='🎅 Santa is squinting at your board through tinsel... (first wake-up can take a minute, he naps between reviews)';
 document.getElementById('meter').textContent='';
 const r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({board:document.getElementById('inp').value})});
+body:JSON.stringify({board:document.getElementById('inp').value,name:document.getElementById('bname').value})});
 const d=await r.json();o.textContent=d.review;
 const m=d.review.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
 lastScore=m?Math.round(parseFloat(m[1])):null;
 lastVerdict=/nice/i.test(d.review)&&!/naughty/i.test(d.review.split(/nice/i)[0])?'NICE':'NAUGHTY';
 if(lastScore!==null){document.getElementById('meter').textContent=
 '🍬'.repeat(lastScore)+'⬜'.repeat(10-lastScore)+' '+lastScore+'/10 candy canes';}
-drawCert();}
+drawCert();loadBoard();}
 function drawCert(){const c=document.getElementById('cert'),x=c.getContext('2d');
 x.fillStyle='#fff8dc';x.fillRect(0,0,680,420);
 x.strokeStyle='#c00';x.lineWidth=10;x.setLineDash([18,12]);x.strokeRect(14,14,652,392);
@@ -98,6 +102,18 @@ x.fillText('wearer of the ugliest sweater at the North Pole.',340,292);
 x.font='italic 22px "Comic Sans MS"';x.fillStyle='#f0f';
 x.fillText('~ Santa (Sprite Division) ~',340,355);
 document.getElementById('certwrap').style.display='block';}
+document.getElementById('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;
+const r=new FileReader();r.onload=()=>{document.getElementById('inp').value=
+'Uploaded file: '+f.name+'\n'+String(r.result).slice(0,3500);
+if(!document.getElementById('bname').value)document.getElementById('bname').value=f.name;};
+r.readAsText(f);});
+function share(){const t='🎅 Circuit Santa judged my PCB: '+(lastVerdict||'')+' '+(lastScore!==null?lastScore+'/10 candy canes':'')+'! Get your board reviewed by the ugliest sweater at the North Pole: https://circuit-santa-capf6.sprites.app @flydotio #Hackmas';
+window.open('https://x.com/intent/post?text='+encodeURIComponent(t),'_blank');}
+async function loadBoard(){try{const r=await fetch('/leaderboard');const d=await r.json();
+document.getElementById('board').innerHTML=d.length?d.map((e,i)=>
+(i+1)+'. '+(e.score<=3?'😈':e.score>=8?'😇':'🎄')+' <b>'+e.name.replace(/</g,'&lt;')+'</b> — '+e.score+'/10 candy canes ('+e.verdict+')').join('<br>')
+:'No boards judged yet. Be the first sinner!';}catch(e){}}
+loadBoard();
 function dl(){const a=document.createElement('a');a.download='circuit-santa-certificate.png';
 a.href=document.getElementById('cert').toDataURL('image/png');a.click();}
 </script></body></html>"""
@@ -126,13 +142,30 @@ def review(board):
 
 class H(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/leaderboard"):
+            try: data=json.load(open(SCORES))
+            except Exception: data=[]
+            data=sorted(data,key=lambda e:e["score"])[:10]
+            body=json.dumps(data).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.end_headers(); self.wfile.write(body); return
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers(); self.wfile.write(PAGE.encode())
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
-        try: board = json.loads(self.rfile.read(n)).get("board", "")
-        except Exception: board = ""
-        body = json.dumps({"review": review(board or "a mystery board with no description")}).encode()
+        try:
+            req=json.loads(self.rfile.read(n)); board=req.get("board",""); name=(req.get("name") or "Mystery Board")[:60]
+        except Exception: board=""; name="Mystery Board"
+        text=review(board or "a mystery board with no description")
+        m=re.search(r"(\d+(?:\.\d+)?)\s*/\s*10",text)
+        if m:
+            try: data=json.load(open(SCORES))
+            except Exception: data=[]
+            data.append({"name":name,"score":round(float(m.group(1))),
+                "verdict":"NICE" if "VERDICT: NICE" in text else "NAUGHTY","t":int(time.time())})
+            try: json.dump(data[-200:],open(SCORES,"w"))
+            except Exception: pass
+        body = json.dumps({"review": text}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json")
         self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass

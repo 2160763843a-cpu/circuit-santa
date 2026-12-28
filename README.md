@@ -49,3 +49,8 @@ sprite-env service register http --port 8080 -- python3 agent.py
 In the dashboard, enable the managed OpenRouter connector and grant it to
 your Sprite (connectors are deny-by-default). Set `OPENROUTER_GATEWAY` to
 your connector's gateway URL if it differs.
+- 📂 Upload a real BOM / netlist (.csv/.txt/.net) — Santa reads your actual
+  component list and calls out what's missing (e.g. zero decoupling caps)
+- 🏆 Persistent "Naughtiest Boards This Season" leaderboard, stored on the
+  Sprite's disk (`scores.json`), lowest candy-cane scores first
+- 🐦 One-click share of your verdict + certificate to X
