@@ -8,6 +8,25 @@ returns a candy-cane score, top risks (power / thermal / EMI / layout), and
 concrete fixes — all wrapped in the world's ugliest Christmas sweater
 (Comic Sans, blinking lights, clashing red/green stripes).
 
+**Live demo:** https://circuit-santa-capf6.sprites.app
+(first hit after idle can take a minute — Santa naps between reviews)
+
+## Features (300% more tackiness)
+
+- 🎄 Snowfall of trees, stars and baubles; wobbling rainbow-shadow title;
+  scrolling `<marquee>`; fake visitor counter; "best viewed at 800×600"
+- 🔥 One-click classic sins: Hot LDO, Crystal Chaos, USB-C Oopsie, Mystery Board
+- 🍬 Candy-cane score meter (🍬🍬⬜⬜…) parsed from Santa's verdict
+- 📜 Downloadable official Naughty/Nice List certificate (PNG, gold ridge border)
+- 🔔 A working Jingle Bells button (WebAudio, no audio files)
+- 🎅 Verdict format: `VERDICT: NAUGHTY/NICE`, `SCORE: X/10 candy canes`,
+  top risks, fixes with numbers, ugly-sweater aesthetic rating, one pun
+
+Example verdict for an ESP32 board with the crystal next to a buck converter
+and copper in the antenna keepout: **NAUGHTY, 2/10 candy canes** — "switching
+ripple will inject jitter into the 40 MHz clock… move the buck ≥15 mm away,
+remove ALL copper from the keepout on every layer."
+
 ## How it works
 
 - **Sprite**: the agent is a single-file Python HTTP service (`agent.py`,
