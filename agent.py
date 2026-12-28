@@ -9,6 +9,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 GATEWAY = os.environ.get("OPENROUTER_GATEWAY",
     "http://sprite.internal/v1/gateway/openrouter/CiKTOMeAxIePPPj1ifmUuQ")
 MODEL = os.environ.get("MODEL", "openrouter/free")
+GH_GATEWAY = os.environ.get("GITHUB_GATEWAY",
+    "http://sprite.internal/v1/gateway/github/aTItOXq2lC2YxQx8UazWkw")
+GH_REPO = os.environ.get("GITHUB_REPO", "2160763843a-cpu/circuit-santa")
 
 PAGE = r"""<!doctype html><html><head><meta charset=utf-8>
 <title>🎅 Circuit Santa's Ugly Sweater PCB Review 🎄</title>
@@ -51,7 +54,7 @@ Good advice also guaranteed. Certificate included, dignity optional.</p>
 <div id=out></div>
 <div id=certwrap style="display:none;margin-top:14px">
 <canvas id=cert width=680 height=420 style="max-width:100%;border:6px ridge gold"></canvas><br>
-<button onclick=dl()>⬇️ Download Certificate</button><button onclick=share()>🐦 Share on X</button></div>
+<button onclick=dl()>⬇️ Download Certificate</button><button onclick=share()>🐦 Share on X</button><button onclick=issue()>🐙 File as GitHub Issue</button><div id=issuelink></div></div>
 </div>
 <div class=card><h2 style="color:#c00;margin:4px">🏆 Naughtiest Boards This Season 🏆</h2><div id=board style="text-align:left;font-size:18px">Loading the naughty list...</div></div>
 <div class=lights>🟡🔵🟢🔴🟡🔵🟢🔴🟡🔵🟢🔴</div>
@@ -80,7 +83,7 @@ o.textContent='🎅 Santa is squinting at your board through tinsel... (first wa
 document.getElementById('meter').textContent='';
 const r=await fetch('/review',{method:'POST',headers:{'Content-Type':'application/json'},
 body:JSON.stringify({board:document.getElementById('inp').value,name:document.getElementById('bname').value})});
-const d=await r.json();o.textContent=d.review;
+const d=await r.json();o.textContent=d.review;lastReview=d.review;
 const m=d.review.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
 lastScore=m?Math.round(parseFloat(m[1])):null;
 lastVerdict=/nice/i.test(d.review)&&!/naughty/i.test(d.review.split(/nice/i)[0])?'NICE':'NAUGHTY';
@@ -114,6 +117,11 @@ document.getElementById('board').innerHTML=d.length?d.map((e,i)=>
 (i+1)+'. '+(e.score<=3?'😈':e.score>=8?'😇':'🎄')+' <b>'+e.name.replace(/</g,'&lt;')+'</b> — '+e.score+'/10 candy canes ('+e.verdict+')').join('<br>')
 :'No boards judged yet. Be the first sinner!';}catch(e){}}
 loadBoard();
+let lastReview='';
+async function issue(){const el=document.getElementById('issuelink');el.textContent='🎅 Filing with the elves...';
+const r=await fetch('/issue',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({name:document.getElementById('bname').value,review:lastReview})});
+const d=await r.json();el.innerHTML=d.url?('✅ Issue filed: <a href="'+d.url+'" target=_blank>'+d.url+'</a>'):('❌ '+d.error);}
 function dl(){const a=document.createElement('a');a.download='circuit-santa-certificate.png';
 a.href=document.getElementById('cert').toDataURL('image/png');a.click();}
 </script></body></html>"""
@@ -153,6 +161,21 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(PAGE.encode())
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
+        if self.path.startswith("/issue"):
+            try: req=json.loads(self.rfile.read(n))
+            except Exception: req={}
+            title="🎅 Santa review: "+(req.get("name") or "Mystery Board")[:60]
+            payload=json.dumps({"title":title,"body":(req.get("review") or "")+
+                "\n\n---\nFiled by Circuit Santa on a Fly.io Sprite via the GitHub Sprites connector (no token on the Sprite)."}).encode()
+            r=urllib.request.Request(GH_GATEWAY+"/repos/"+GH_REPO+"/issues",
+                data=payload,headers={"Content-Type":"application/json","Accept":"application/vnd.github+json"})
+            try:
+                with urllib.request.urlopen(r,timeout=30) as resp: d=json.load(resp)
+                out={"url":d.get("html_url","")}
+            except Exception as e: out={"error":str(e)}
+            body=json.dumps(out).encode()
+            self.send_response(200); self.send_header("Content-Type","application/json")
+            self.end_headers(); self.wfile.write(body); return
         try:
             req=json.loads(self.rfile.read(n)); board=req.get("board",""); name=(req.get("name") or "Mystery Board")[:60]
         except Exception: board=""; name="Mystery Board"

@@ -54,3 +54,7 @@ your connector's gateway URL if it differs.
 - 🏆 Persistent "Naughtiest Boards This Season" leaderboard, stored on the
   Sprite's disk (`scores.json`), lowest candy-cane scores first
 - 🐦 One-click share of your verdict + certificate to X
+- 🐙 **Second connector: GitHub** (OAuth, granted to this Sprite by name
+  prefix) — one click files Santa's review as a GitHub Issue on this repo,
+  via `http://sprite.internal/v1/gateway/github/<id>/repos/.../issues`.
+  Still zero tokens on the Sprite.
